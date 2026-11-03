@@ -38,6 +38,7 @@ const AssetFormModal: React.FC<Props> = ({ open, onClose, onSaved, asset, catego
     status: 'Available' as AssetStatus,
     category_id: '',
     branch_id: '',
+    imei: '',
   })
   const [issuedToMode, setIssuedToMode] = useState<IssuedToMode>('none')
   const [errors, setErrors] = useState<Record<string, string>>({})
@@ -66,10 +67,32 @@ const AssetFormModal: React.FC<Props> = ({ open, onClose, onSaved, asset, catego
         status: asset.status || 'Available',
         category_id: asset.category_id || '',
         branch_id: asset.branch_id || '',
+        imei: '',
       })
     } else {
       setIssuedToMode('none')
     }
+  }, [asset])
+
+  // Prefill IMEI from asset_details when editing (stored as JSON, not on the asset row)
+  useEffect(() => {
+    if (!asset) return
+    let active = true
+    ;(async () => {
+      try {
+        const { data } = await supabase
+          .from('asset_details')
+          .select('detail_data')
+          .eq('asset_id', asset.id)
+          .maybeSingle()
+        if (!active) return
+        const imei = (data?.detail_data as Record<string, string> | undefined)?.['IMEI'] || ''
+        setForm(f => ({ ...f, imei }))
+      } catch (e) {
+        console.error('Failed to load IMEI:', e)
+      }
+    })()
+    return () => { active = false }
   }, [asset])
 
   const set = (field: string, value: string) => {
@@ -93,6 +116,29 @@ const AssetFormModal: React.FC<Props> = ({ open, onClose, onSaved, asset, catego
     if (!form.particulars.trim()) e.particulars = 'Particulars is required'
     if (!form.asset_id.trim()) e.asset_id = 'Asset ID is required'
     return e
+  }
+
+  // Persist IMEI to asset_details without clobbering other keys (e.g. "Brand").
+  // Only writes when a non-empty value is given; blank never clears an existing IMEI.
+  const saveImei = async (assetId: string, imei: string) => {
+    const { data: existing } = await supabase
+      .from('asset_details')
+      .select('detail_data')
+      .eq('asset_id', assetId)
+      .maybeSingle()
+    if (existing) {
+      const merged = { ...((existing.detail_data as Record<string, unknown>) || {}), IMEI: imei }
+      const { error } = await supabase
+        .from('asset_details')
+        .update({ detail_data: merged })
+        .eq('asset_id', assetId)
+      if (error) throw error
+    } else {
+      const { error } = await supabase
+        .from('asset_details')
+        .insert({ asset_id: assetId, detail_data: { IMEI: imei } })
+      if (error) throw error
+    }
   }
 
   const handleSave = async () => {
@@ -145,6 +191,11 @@ const AssetFormModal: React.FC<Props> = ({ open, onClose, onSaved, asset, catego
           notes: `Updated by ${userProfile?.full_name || userProfile?.email}`,
         })
         await logAudit({ userProfile, action: `Updated asset ${form.asset_id}`, assetId: form.asset_id, previousValue: asset!.status, newValue: autoStatus })
+        const imei = form.imei.trim()
+        if (imei) {
+          try { await saveImei(asset!.id, imei) }
+          catch (e) { console.error('Failed to save IMEI:', e) }
+        }
         onSaved()
       }
     } else {
@@ -158,11 +209,20 @@ const AssetFormModal: React.FC<Props> = ({ open, onClose, onSaved, asset, catego
           notes: `Created by ${userProfile?.full_name || userProfile?.email}`,
         })
         await logAudit({ userProfile, action: `Created asset ${form.asset_id} — ${form.particulars}`, assetId: form.asset_id })
+        const imei = form.imei.trim()
+        if (imei) {
+          try { await saveImei((data as Asset).id, imei) }
+          catch (e) { console.error('Failed to save IMEI:', e) }
+        }
         onSaved()
       }
     }
     setSaving(false)
   }
+
+  // IMEI only applies to phones — show the field when the selected category is a "Company Phone"
+  const selectedCategory = categories.find(c => c.id === form.category_id)
+  const isPhone = selectedCategory?.name === 'Company Phone'
 
   const F = ({ label, name, required, children }: { label: string; name: string; required?: boolean; children: React.ReactNode }) => (
     <div>
@@ -184,6 +244,18 @@ const AssetFormModal: React.FC<Props> = ({ open, onClose, onSaved, asset, catego
         <F label="Serial Number" name="serial_no">
           <input className="input font-mono" value={form.serial_no} onChange={e => set('serial_no', e.target.value)} placeholder="Manufacturer serial number" />
         </F>
+        {isPhone && (
+          <F label="IMEI Number" name="imei">
+            <input
+              className="input font-mono"
+              value={form.imei}
+              onChange={e => set('imei', e.target.value)}
+              placeholder="15-digit IMEI number"
+              inputMode="numeric"
+              maxLength={17}
+            />
+          </F>
+        )}
         <F label="Category" name="category_id">
           <select className="input" value={form.category_id} onChange={e => set('category_id', e.target.value)}>
             <option value="">Select category...</option>
