@@ -4,7 +4,7 @@ import { supabase } from '../lib/supabase'
 import { useAuth } from '../contexts/AuthContext'
 import { useToast } from './ui/Toast'
 import { logAudit } from '../utils/auditLogger'
-import { ASSET_STATUSES } from '../utils/constants'
+import { ASSET_STATUSES, formatPeso } from '../utils/constants'
 import DateInput from './ui/DateInput'
 import type { Asset, Category, Branch, Employee, AssetStatus } from '../types'
 
@@ -41,6 +41,21 @@ const F = ({
     {errors[name] && <p className="text-xs text-red-500 mt-1">{errors[name]}</p>}
   </div>
 )
+
+// Normalize a value for diffing: null/undefined/empty-string all become ''.
+const normVal = (v: unknown): string => {
+  if (v === null || v === undefined) return ''
+  return String(v).trim()
+}
+
+// Resolve an id to a display name from a list; '' when unset or not found.
+const resolveName = <T extends { id: string; name: string }>(
+  id: string | null | undefined,
+  list: T[],
+): string => (id ? (list.find(x => x.id === id)?.name || '') : '')
+
+// Label shown in history/audit when a field was empty.
+const EMPTY_LABEL = '(empty)'
 
 const AssetFormModal: React.FC<Props> = ({ open, onClose, onSaved, asset, categories, branches, employees, defaultCategoryId }) => {
   const { userProfile } = useAuth()
@@ -240,17 +255,74 @@ const AssetFormModal: React.FC<Props> = ({ open, onClose, onSaved, asset, catego
     }
 
     if (isEdit) {
+      // Field-level diff between the original asset and the new payload.
+      // null/undefined/'' are all treated as empty, so null → '' is NOT a change.
+      const changes: { field: string; from: string; to: string }[] = []
+      const diffStr = (label: string, fromVal: unknown, toVal: unknown) => {
+        const f = normVal(fromVal)
+        const t = normVal(toVal)
+        if (f !== t) changes.push({ field: label, from: f || EMPTY_LABEL, to: t || EMPTY_LABEL })
+      }
+      diffStr('Particulars', asset!.particulars, payload.particulars)
+      diffStr('Asset ID', asset!.asset_id, payload.asset_id)
+      diffStr('Serial No.', asset!.serial_no, payload.serial_no)
+      // Cost: compare as numbers, format as strings.
+      {
+        const fromCost = asset!.cost_per_unit
+        const toCost = payload.cost_per_unit
+        const fEmpty = fromCost == null
+        const tEmpty = toCost == null
+        if (fEmpty !== tEmpty || (!fEmpty && fromCost !== toCost)) {
+          changes.push({
+            field: 'Cost Per Unit',
+            from: fEmpty ? EMPTY_LABEL : formatPeso(fromCost),
+            to: tEmpty ? EMPTY_LABEL : formatPeso(toCost),
+          })
+        }
+      }
+      diffStr('Status', asset!.status, payload.status)
+      diffStr('Category', resolveName(asset!.category_id, categories), resolveName(payload.category_id, categories))
+      diffStr('Branch', resolveName(asset!.branch_id, branches), resolveName(payload.branch_id, branches))
+      diffStr('Issued To', resolveName(asset!.issued_to_employee_id, employees), resolveName(payload.issued_to_employee_id, employees))
+      diffStr('Date Acquired', asset!.date_acquired, payload.date_acquired)
+      diffStr('Date Issued', asset!.date_issued, payload.date_issued)
+      diffStr('Location', asset!.location, payload.location)
+      diffStr('Notes', asset!.notes, payload.notes)
+
+      const statusChanged = normVal(asset!.status) !== normVal(autoStatus)
+
       const { error } = await supabase.from('assets').update(payload).eq('id', asset!.id)
       if (!error) {
-        await supabase.from('asset_history').insert({
-          asset_id: asset!.id,
-          changed_by_name: userProfile?.full_name || userProfile?.email || 'System',
-          action: 'Asset Updated',
-          previous_value: asset!.status,
-          new_value: autoStatus,
-          notes: `Updated by ${userProfile?.full_name || userProfile?.email}`,
-        })
-        await logAudit({ userProfile, action: `Updated asset ${form.asset_id}`, assetId: form.asset_id, previousValue: asset!.status, newValue: autoStatus })
+        // Keep the status-specific entry only when the status actually changed.
+        if (statusChanged) {
+          await supabase.from('asset_history').insert({
+            asset_id: asset!.id,
+            changed_by_name: userProfile?.full_name || userProfile?.email || 'System',
+            action: 'Asset Updated',
+            previous_value: asset!.status,
+            new_value: autoStatus,
+            notes: `Updated by ${userProfile?.full_name || userProfile?.email}`,
+          })
+        }
+        // One field-level diff entry per save, only when something changed.
+        if (changes.length > 0) {
+          await supabase.from('asset_history').insert({
+            asset_id: asset!.id,
+            changed_by_name: userProfile?.full_name || userProfile?.email || 'System',
+            action: 'Asset Edited',
+            previous_value: changes.map(c => `${c.field}: ${c.from}`).join(' | '),
+            new_value: changes.map(c => `${c.field}: ${c.to}`).join(' | '),
+            notes: `${changes.length} field(s) changed`,
+          })
+          await logAudit({
+            userProfile,
+            action: `Updated asset ${form.asset_id}`,
+            assetId: form.asset_id,
+            previousValue: changes.slice(0, 3).map(c => `${c.field}: ${c.from}`).join(' | '),
+            newValue: changes.slice(0, 3).map(c => `${c.field}: ${c.to}`).join(' | '),
+            details: JSON.stringify(changes),
+          })
+        }
         const imei = form.imei.trim()
         if (imei) {
           try { await validateAndSaveImei(asset!.id, imei) }

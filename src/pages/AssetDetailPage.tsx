@@ -32,6 +32,36 @@ function getFields(categoryName: string): string[] {
   return MONITOR_FIELDS
 }
 
+// Renders an asset_history previous/new pair. When either side contains the
+// multi-field " | " separator, each segment is shown on its own line instead
+// of inline, so long field-level diffs stay readable.
+const HistoryValues: React.FC<{ previous: string | null; next: string | null }> = ({ previous, next }) => {
+  const hasMulti = !!(previous && previous.includes(' | ')) || !!(next && next.includes(' | '))
+  if (!hasMulti) {
+    return (
+      <p className="text-xs text-gray-500 mt-1">
+        {previous && <span className="line-through text-red-400">{previous}</span>}
+        {previous && next && <span className="mx-2">→</span>}
+        {next && <span className="text-green-600">{next}</span>}
+      </p>
+    )
+  }
+  const fromSegs = (previous || '').split(' | ')
+  const toSegs = (next || '').split(' | ')
+  const lineCount = Math.max(fromSegs.length, toSegs.length)
+  return (
+    <div className="text-xs text-gray-500 mt-1 space-y-0.5">
+      {Array.from({ length: lineCount }, (_, i) => (
+        <p key={i}>
+          {fromSegs[i] && <span className="line-through text-red-400">{fromSegs[i]}</span>}
+          {fromSegs[i] && toSegs[i] && <span className="mx-2">→</span>}
+          {toSegs[i] && <span className="text-green-600">{toSegs[i]}</span>}
+        </p>
+      ))}
+    </div>
+  )
+}
+
 const AssetDetailPage: React.FC = () => {
   const { id } = useParams<{ id: string }>()
   const navigate = useNavigate()
@@ -313,11 +343,7 @@ const AssetDetailPage: React.FC = () => {
                         <span className="text-xs text-gray-400">{formatDate(h.created_at)}</span>
                       </div>
                       {(h.previous_value || h.new_value) && (
-                        <p className="text-xs text-gray-500 mt-1">
-                          {h.previous_value && <span className="line-through text-red-400">{h.previous_value}</span>}
-                          {h.previous_value && h.new_value && <span className="mx-2">→</span>}
-                          {h.new_value && <span className="text-green-600">{h.new_value}</span>}
-                        </p>
+                        <HistoryValues previous={h.previous_value} next={h.new_value} />
                       )}
                       <p className="text-xs text-gray-400 mt-1">
                         By {h.changed_by_name}

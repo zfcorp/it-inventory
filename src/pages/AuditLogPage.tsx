@@ -9,6 +9,54 @@ import type { AuditLog } from '../types'
 
 const PAGE_SIZE = 50
 
+// Parse audit-log details into a field-level diff list, or null when the
+// details string is absent or not a diff-shaped JSON array.
+const parseDiff = (details: string | null): { field: string; from: string; to: string }[] | null => {
+  if (!details) return null
+  try {
+    const parsed = JSON.parse(details)
+    if (Array.isArray(parsed) && parsed.length > 0 && parsed.every(item => item && typeof item.field === 'string')) {
+      return parsed as { field: string; from: string; to: string }[]
+    }
+  } catch {
+    // not JSON — fall through to raw display
+  }
+  return null
+}
+
+// Expandable diff indicator for the Audit Log details column. Non-diff details
+// (or absent) fall back to the raw value / em-dash.
+const DiffDetails: React.FC<{ details: string | null }> = ({ details }) => {
+  const [open, setOpen] = useState(false)
+  const diff = parseDiff(details)
+  if (!diff || diff.length === 0) {
+    return <>{details || '—'}</>
+  }
+  return (
+    <div>
+      <button
+        type="button"
+        onClick={() => setOpen(o => !o)}
+        className="text-blue-600 hover:underline focus:outline-none"
+      >
+        {open ? '▾ hide' : `▸ ${diff.length} field change${diff.length > 1 ? 's' : ''}`}
+      </button>
+      {open && (
+        <div className="mt-1 space-y-0.5 pl-1">
+          {diff.map((c, i) => (
+            <div key={i} className="whitespace-nowrap">
+              <span className="text-gray-500">{c.field}:</span>{' '}
+              <span className="line-through text-red-400">{c.from}</span>
+              <span className="mx-1 text-gray-400">→</span>
+              <span className="text-green-600">{c.to}</span>
+            </div>
+          ))}
+        </div>
+      )}
+    </div>
+  )
+}
+
 const AuditLogPage: React.FC = () => {
   const [logs, setLogs] = useState<AuditLog[]>([])
   const [total, setTotal] = useState(0)
@@ -74,7 +122,9 @@ const AuditLogPage: React.FC = () => {
                   <td className="table-cell text-xs">
                     {log.new_value ? <span className="bg-green-100 text-green-700 px-1.5 py-0.5 rounded">{log.new_value}</span> : '—'}
                   </td>
-                  <td className="table-cell text-xs text-gray-500">{log.details || '—'}</td>
+                  <td className="table-cell text-xs text-gray-500">
+                    <DiffDetails details={log.details} />
+                  </td>
                 </tr>
               ))}
             </tbody>
