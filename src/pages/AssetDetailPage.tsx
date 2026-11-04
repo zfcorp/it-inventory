@@ -1,6 +1,6 @@
 import React, { useEffect, useState, useCallback } from 'react'
 import { useParams, useNavigate } from 'react-router-dom'
-import { ArrowLeft, Edit2, Clock, Wrench, Info, FileText, Plus } from 'lucide-react'
+import { ArrowLeft, Edit2, Clock, Wrench, Info, FileText, Plus, CornerDownLeft } from 'lucide-react'
 import { supabase } from '../lib/supabase'
 import { useAuth } from '../contexts/AuthContext'
 import { useToast } from '../components/ui/Toast'
@@ -8,6 +8,7 @@ import StatusBadge from '../components/ui/StatusBadge'
 import LoadingSpinner from '../components/ui/LoadingSpinner'
 import Modal from '../components/ui/Modal'
 import AssetFormModal from '../components/AssetFormModal'
+import ReturnAssetModal from '../components/ReturnAssetModal'
 import DateInput from '../components/ui/DateInput'
 import { formatPeso, formatDate } from '../utils/constants'
 import type { Asset, AssetHistory, MaintenanceRecord, MaintenanceResult, Category, Branch, Employee, AssetDetail } from '../types'
@@ -96,6 +97,7 @@ const AssetDetailPage: React.FC = () => {
     notes: '',
   })
   const [savingMaint, setSavingMaint] = useState(false)
+  const [returnModal, setReturnModal] = useState(false)
 
   const role = userProfile?.role || 'viewer'
   const canEdit = role === 'admin' || role === 'staff'
@@ -217,9 +219,16 @@ const AssetDetailPage: React.FC = () => {
           <h1 className="text-lg font-semibold text-gray-900 mt-1">{asset.particulars}</h1>
         </div>
         {canEdit && (
-          <button onClick={() => setEditAsset(true)} className="btn-secondary flex items-center gap-2">
-            <Edit2 size={15} /> Edit
-          </button>
+          <div className="flex items-center gap-2">
+            {asset.issued_to_employee_id && (
+              <button onClick={() => setReturnModal(true)} className="btn-secondary flex items-center gap-2">
+                <CornerDownLeft size={14} /> Return Asset
+              </button>
+            )}
+            <button onClick={() => setEditAsset(true)} className="btn-secondary flex items-center gap-2">
+              <Edit2 size={15} /> Edit
+            </button>
+          </div>
         )}
       </div>
 
@@ -485,6 +494,9 @@ const AssetDetailPage: React.FC = () => {
           </button>
         </div>
       </Modal>
+
+      {/* Return Asset Modal */}
+      {returnModal && <ReturnAssetModal open={returnModal} onClose={() => setReturnModal(false)} onReturned={() => { setReturnModal(false); fetchAll(); toast('success', 'Asset returned successfully') }} asset={asset} />}
     </div>
   )
 }

@@ -1,6 +1,6 @@
-import React, { useEffect, useState, useCallback } from 'react'
+import React, { useEffect, useState, useCallback, useMemo } from 'react'
 import { useNavigate, useSearchParams } from 'react-router-dom'
-import { Plus, Search, Download, Upload, FileSpreadsheet, Filter, X, Eye, Edit2, Trash2 } from 'lucide-react'
+import { Plus, Search, Download, Upload, FileSpreadsheet, Filter, X, Eye, Edit2, Trash2, CornerDownLeft } from 'lucide-react'
 import { supabase } from '../lib/supabase'
 import { useAuth } from '../contexts/AuthContext'
 import { useToast } from '../components/ui/Toast'
@@ -16,6 +16,7 @@ import { logAudit } from '../utils/auditLogger'
 import type { Asset, AssetStatus, Category, Branch, Employee } from '../types'
 import AssetFormModal from '../components/AssetFormModal'
 import ImportModal from '../components/ImportModal'
+import ReturnAssetModal from '../components/ReturnAssetModal'
 
 const PAGE_SIZE = 50
 
@@ -31,6 +32,19 @@ const TAB_CATEGORIES: Record<string, string[]> = {
   phones:          ['Company Phone'],
   'replaced-phones': ['Company Phone'],   // same category, filtered by status
   tablets:         ['Tablet'],
+}
+
+// Map tab → the single default category name to pre-select when adding from that tab
+const TAB_DEFAULT_CATEGORY: Record<string, string> = {
+  laptops:           'Laptop',
+  pc:                'Desktop PC',
+  printers:          'Printer',
+  routers:           'Router',
+  switches:          'Hub Switch',
+  monitors:          'Monitor',
+  phones:            'Company Phone',
+  'replaced-phones': 'Company Phone',
+  tablets:           'Tablet',
 }
 
 const TAB_LABELS: Record<string, string> = {
@@ -68,6 +82,7 @@ const InventoryPage: React.FC = () => {
   const [deleteLoading, setDeleteLoading] = useState(false)
   const [importModal, setImportModal] = useState(false)
   const [exporting, setExporting] = useState(false)
+  const [returnAsset, setReturnAsset] = useState<Asset | null>(null)
 
   const role = userProfile?.role || 'viewer'
   const canEdit = role === 'admin' || role === 'staff'
@@ -222,6 +237,13 @@ const InventoryPage: React.FC = () => {
   }
 
   const tabLabel = TAB_LABELS[activeTab] || 'All Inventory'
+
+  // Pre-select the matching category when Add Asset is opened from a specific tab
+  const defaultCategoryId = useMemo(() => {
+    const name = TAB_DEFAULT_CATEGORY[activeTab]
+    if (!name) return undefined
+    return categories.find(c => c.name === name)?.id
+  }, [activeTab, categories])
 
   return (
     <div className="space-y-4">
@@ -414,6 +436,7 @@ const InventoryPage: React.FC = () => {
                           <div className="flex items-center gap-0.5">
                             <button onClick={() => navigate(`/inventory/${asset.id}`)} className="p-1.5 hover:bg-blue-50 hover:text-blue-600 rounded-lg" title="View"><Eye size={13} /></button>
                             {canEdit && <button onClick={() => setEditAsset(asset)} className="p-1.5 hover:bg-amber-50 hover:text-amber-600 rounded-lg" title="Edit"><Edit2 size={13} /></button>}
+                            {canEdit && asset.issued_to_employee_id && <button onClick={() => setReturnAsset(asset)} className="p-1.5 hover:bg-teal-50 hover:text-teal-600 rounded-lg" title="Return Asset"><CornerDownLeft size={13} /></button>}
                             {canDelete && <button onClick={() => setDeleteAsset(asset)} className="p-1.5 hover:bg-red-50 hover:text-red-600 rounded-lg" title="Delete"><Trash2 size={13} /></button>}
                           </div>
                         </td>
@@ -508,7 +531,8 @@ const InventoryPage: React.FC = () => {
       {addModal && (
         <AssetFormModal open={addModal} onClose={() => setAddModal(false)}
           onSaved={() => { setAddModal(false); fetchAssets(); toast('success', 'Asset added') }}
-          categories={categories} branches={branches} employees={employees} />
+          categories={categories} branches={branches} employees={employees}
+          defaultCategoryId={defaultCategoryId} />
       )}
       {editAsset && (
         <AssetFormModal open={!!editAsset} onClose={() => setEditAsset(null)}
@@ -521,6 +545,7 @@ const InventoryPage: React.FC = () => {
       <ImportModal open={importModal} onClose={() => setImportModal(false)}
         onImported={() => { setImportModal(false); fetchAssets(); toast('success', 'Import completed') }}
         categories={categories} branches={branches} employees={employees} />
+      {returnAsset && <ReturnAssetModal open={!!returnAsset} onClose={() => setReturnAsset(null)} onReturned={() => { setReturnAsset(null); fetchAssets(); toast('success', 'Asset returned successfully') }} asset={returnAsset} />}
     </div>
   )
 }
