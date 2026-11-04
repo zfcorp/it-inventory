@@ -154,9 +154,10 @@ const EmployeeProfilePage: React.FC = () => {
       </div>
 
       {/* Info Card */}
-      <div className="card grid grid-cols-3 gap-4 text-sm">
+      <div className="card grid grid-cols-2 md:grid-cols-4 gap-4 text-sm">
         <div><p className="text-gray-400 text-xs mb-0.5">Email</p><p className="font-medium">{employee.email || '—'}</p></div>
         <div><p className="text-gray-400 text-xs mb-0.5">Phone</p><p className="font-medium">{employee.phone || '—'}</p></div>
+        <div><p className="text-gray-400 text-xs mb-0.5">Position</p><p className="font-medium">{employee.position || '—'}</p></div>
         <div><p className="text-gray-400 text-xs mb-0.5">Total Assets</p><p className="font-bold text-blue-600 text-lg">{assets.length}</p></div>
       </div>
 

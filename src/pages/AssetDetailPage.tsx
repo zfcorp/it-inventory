@@ -19,6 +19,7 @@ const NETWORK_FIELDS = ['Brand','Model','MAC Address','IP Address','Port Count',
 const PRINTER_FIELDS = ['Brand','Model','Printer Type','IP Address','Connection Type','Location','Warranty']
 const PHONE_FIELDS = ['Brand','Model','IMEI','OS Version','Storage','RAM','Mobile Number']
 const MONITOR_FIELDS = ['Brand','Model','Specifications']
+const PERIPHERAL_FIELDS = ['Brand','Model','Serial Number','Condition','Warranty Expiration','Notes']
 
 function getFields(categoryName: string): string[] {
   const n = categoryName.toLowerCase()
@@ -26,6 +27,8 @@ function getFields(categoryName: string): string[] {
   if (n.includes('router') || n.includes('switch') || n.includes('access point')) return NETWORK_FIELDS
   if (n.includes('printer')) return PRINTER_FIELDS
   if (n.includes('phone') || n.includes('tablet')) return PHONE_FIELDS
+  // Peripherals — keyboards, mice, headsets, webcams, docks, chargers, hubs, cables, adapters
+  if (['keyboard', 'mouse', 'headset', 'webcam', 'docking', 'charger', 'hub', 'hdmi', 'adapter', 'peripheral'].some(k => n.includes(k))) return PERIPHERAL_FIELDS
   return MONITOR_FIELDS
 }
 

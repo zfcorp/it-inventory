@@ -25,11 +25,12 @@ const UsersPage: React.FC = () => {
   const [addModal, setAddModal] = useState(false)
   const [editUser, setEditUser] = useState<UserProfile | null>(null)
   const [passwordUser, setPasswordUser] = useState<UserProfile | null>(null)
-  const [form, setForm] = useState({ email: '', full_name: '', password: '', role: 'staff' as UserRole })
+  const [form, setForm] = useState({ email: '', full_name: '', password: '', confirmPassword: '', role: 'staff' as UserRole })
   const [newPassword, setNewPassword] = useState('')
   const [showNewPassword, setShowNewPassword] = useState(false)
   const [saving, setSaving] = useState(false)
   const [savingPassword, setSavingPassword] = useState(false)
+  const [passwordError, setPasswordError] = useState('')
 
   const fetchUsers = useCallback(async () => {
     setLoading(true)
@@ -42,6 +43,7 @@ const UsersPage: React.FC = () => {
 
   const handleAddUser = async () => {
     if (!form.email || !form.password) { toast('error', 'Email and password required'); return }
+    if (form.password !== form.confirmPassword) { setPasswordError('Passwords do not match'); return }
     setSaving(true)
     const { data, error } = await supabase.auth.signUp({ email: form.email, password: form.password })
     if (error) { toast('error', error.message); setSaving(false); return }
@@ -57,7 +59,7 @@ const UsersPage: React.FC = () => {
       await logAudit({ userProfile, action: `Created user ${form.email} with role ${form.role}` })
       toast('success', `User ${form.email} created`)
       setAddModal(false)
-      setForm({ email: '', full_name: '', password: '', role: 'staff' })
+      setForm({ email: '', full_name: '', password: '', confirmPassword: '', role: 'staff' })
       fetchUsers()
     }
     setSaving(false)
@@ -138,7 +140,7 @@ const UsersPage: React.FC = () => {
     <div className="space-y-4">
       <div className="flex justify-end">
         <button
-          onClick={() => { setForm({ email: '', full_name: '', password: '', role: 'staff' }); setAddModal(true) }}
+          onClick={() => { setForm({ email: '', full_name: '', password: '', confirmPassword: '', role: 'staff' }); setPasswordError(''); setAddModal(true) }}
           className="btn-primary flex items-center gap-2"
         >
           <Plus size={16} /> Add User
@@ -233,7 +235,12 @@ const UsersPage: React.FC = () => {
           </div>
           <div>
             <label className="label">Password <span className="text-red-500">*</span></label>
-            <input type="password" className="input" value={form.password} onChange={e => setForm(f => ({ ...f, password: e.target.value }))} placeholder="Minimum 6 characters" />
+            <input type="password" className={`input ${passwordError ? 'border-red-400' : ''}`} value={form.password} onChange={e => { setForm(f => ({ ...f, password: e.target.value })); setPasswordError('') }} placeholder="Minimum 6 characters" />
+          </div>
+          <div>
+            <label className="label">Confirm Password <span className="text-red-500">*</span></label>
+            <input type="password" className={`input ${passwordError ? 'border-red-400' : ''}`} value={form.confirmPassword} onChange={e => { setForm(f => ({ ...f, confirmPassword: e.target.value })); setPasswordError('') }} placeholder="Re-enter password" />
+            {passwordError && <p className="text-xs text-red-500 mt-1">{passwordError}</p>}
           </div>
           <div>
             <label className="label">Role</label>

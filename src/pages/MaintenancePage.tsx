@@ -1,10 +1,11 @@
 import React, { useEffect, useState, useCallback } from 'react'
 import { useSearchParams, useNavigate } from 'react-router-dom'
-import { Plus, Search, Wrench, Edit2 } from 'lucide-react'
+import { Plus, Search, Wrench, Edit2, Trash2 } from 'lucide-react'
 import { supabase } from '../lib/supabase'
 import { useAuth } from '../contexts/AuthContext'
 import { useToast } from '../components/ui/Toast'
 import Modal from '../components/ui/Modal'
+import ConfirmDialog from '../components/ui/ConfirmDialog'
 import EmptyState from '../components/ui/EmptyState'
 import LoadingSpinner from '../components/ui/LoadingSpinner'
 import Pagination from '../components/ui/Pagination'
@@ -69,8 +70,13 @@ const MaintenancePage: React.FC = () => {
   })
   const [savingEdit, setSavingEdit] = useState(false)
 
+  // Delete record (admin-only)
+  const [deleteRecord, setDeleteRecord] = useState<MaintenanceRecord | null>(null)
+  const [deleting, setDeleting] = useState(false)
+
   const role = userProfile?.role || 'viewer'
   const canEdit = role === 'admin' || role === 'staff'
+  const isAdmin = role === 'admin'
 
   const fetchRecords = useCallback(async () => {
     setLoading(true)
@@ -205,6 +211,21 @@ const MaintenancePage: React.FC = () => {
     setSavingEdit(false)
   }
 
+  const handleDelete = async () => {
+    if (!deleteRecord) return
+    setDeleting(true)
+    const { error } = await supabase.from('maintenance_records').delete().eq('id', deleteRecord.id)
+    if (!error) {
+      await logAudit({ userProfile, action: `Deleted maintenance record for ${deleteRecord.assets?.asset_id || ''}`, assetId: deleteRecord.assets?.asset_id })
+      toast('success', 'Maintenance record deleted')
+      setDeleteRecord(null)
+      fetchRecords()
+    } else {
+      toast('error', 'Failed to delete record')
+    }
+    setDeleting(false)
+  }
+
   return (
     <div className="space-y-4">
       <div className="flex items-center gap-3">
@@ -234,7 +255,7 @@ const MaintenancePage: React.FC = () => {
                 <th className="table-header">Technician</th>
                 <th className="table-header text-right">Cost</th>
                 <th className="table-header w-36">Result</th>
-                {canEdit && <th className="table-header w-14"></th>}
+                {canEdit && <th className="table-header w-20"></th>}
               </tr>
             </thead>
             <tbody>
@@ -275,13 +296,24 @@ const MaintenancePage: React.FC = () => {
                   </td>
                   {canEdit && (
                     <td className="table-cell">
-                      <button
-                        onClick={() => openEdit(r)}
-                        className="p-1.5 hover:bg-blue-50 hover:text-blue-600 rounded-lg transition-colors"
-                        title="Edit record"
-                      >
-                        <Edit2 size={13} />
-                      </button>
+                      <div className="flex gap-1">
+                        <button
+                          onClick={() => openEdit(r)}
+                          className="p-1.5 hover:bg-blue-50 hover:text-blue-600 rounded-lg transition-colors"
+                          title="Edit record"
+                        >
+                          <Edit2 size={13} />
+                        </button>
+                        {isAdmin && (
+                          <button
+                            onClick={() => setDeleteRecord(r)}
+                            className="p-1.5 hover:bg-red-50 hover:text-red-600 rounded-lg transition-colors"
+                            title="Delete record"
+                          >
+                            <Trash2 size={13} />
+                          </button>
+                        )}
+                      </div>
                     </td>
                   )}
                 </tr>
@@ -412,6 +444,17 @@ const MaintenancePage: React.FC = () => {
           </button>
         </div>
       </Modal>
+
+      {/* Delete maintenance record confirmation */}
+      <ConfirmDialog
+        open={!!deleteRecord}
+        onClose={() => setDeleteRecord(null)}
+        onConfirm={handleDelete}
+        title="Delete Maintenance Record"
+        message="Delete this maintenance record? This cannot be undone."
+        confirmLabel="Delete"
+        loading={deleting}
+      />
     </div>
   )
 }

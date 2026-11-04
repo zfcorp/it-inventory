@@ -1,10 +1,11 @@
 import React, { useEffect, useState, useCallback } from 'react'
 import { useNavigate } from 'react-router-dom'
-import { Plus, RefreshCw, User, Package, ChevronRight } from 'lucide-react'
+import { Plus, RefreshCw, User, Package, ChevronRight, Search } from 'lucide-react'
 import { supabase } from '../lib/supabase'
 import { useAuth } from '../contexts/AuthContext'
 import { useToast } from '../components/ui/Toast'
 import Modal from '../components/ui/Modal'
+import ConfirmDialog from '../components/ui/ConfirmDialog'
 import EmptyState from '../components/ui/EmptyState'
 import LoadingSpinner from '../components/ui/LoadingSpinner'
 import Pagination from '../components/ui/Pagination'
@@ -27,6 +28,10 @@ const ReplacementPage: React.FC = () => {
   const [loading, setLoading] = useState(true)
   const [modal, setModal] = useState(false)
   const [filterStatus, setFilterStatus] = useState('')
+  const [search, setSearch] = useState('')
+  // Cancel-request confirmation dialog
+  const [cancelReq, setCancelReq] = useState<ReplacementRequest | null>(null)
+  const [cancelling, setCancelling] = useState(false)
   const [form, setForm] = useState({
     asset_id_search: '',
     asset_uuid: '',
@@ -192,12 +197,52 @@ const ReplacementPage: React.FC = () => {
     } else toast('error', 'Failed to update status')
   }
 
+  const handleCancel = async () => {
+    if (!cancelReq) return
+    setCancelling(true)
+    const { error } = await supabase.from('replacement_requests').update({ status: 'Cancelled', updated_at: new Date().toISOString() }).eq('id', cancelReq.id)
+    if (!error) {
+      // Restore the asset to Available (safest default — we don't track the exact prior status)
+      await supabase.from('assets').update({ status: 'Available', updated_at: new Date().toISOString() }).eq('id', cancelReq.asset_id)
+      await supabase.from('asset_history').insert({
+        asset_id: cancelReq.asset_id,
+        changed_by_name: userProfile?.full_name || 'System',
+        action: 'Replacement Cancelled',
+        previous_value: 'For Replacement',
+        new_value: 'Available',
+        notes: cancelReq.problem,
+      })
+      await logAudit({ userProfile, action: `Cancelled replacement request for ${cancelReq.assets?.asset_id || ''}`, assetId: cancelReq.assets?.asset_id, previousValue: cancelReq.status, newValue: 'Cancelled' })
+      toast('success', 'Replacement request cancelled')
+      setCancelReq(null)
+      fetchAll()
+    } else {
+      toast('error', 'Failed to cancel request')
+    }
+    setCancelling(false)
+  }
+
   const allowedNextStatuses = (current: ReplacementStatus): ReplacementStatus[] => {
+    // Cancelled and Completed are terminal — no further advances.
+    if (current === 'Cancelled' || current === 'Completed') return []
     const idx = REPLACEMENT_STATUSES.indexOf(current)
     if (idx < 0) return []
     if (!isAdmin && idx >= 1) return [] // only admin can advance past Requested
-    return REPLACEMENT_STATUSES.slice(idx + 1)
+    // 'Cancelled' is reached via the Cancel button, not the advance dropdown.
+    return REPLACEMENT_STATUSES.slice(idx + 1).filter(s => s !== 'Cancelled')
   }
+
+  // Client-side search across the currently-loaded page (PAGE_SIZE = 30).
+  const filteredRequests = requests.filter(r => {
+    if (!search.trim()) return true
+    const q = search.toLowerCase()
+    return (
+      (r.assets?.asset_id || '').toLowerCase().includes(q) ||
+      (r.assets?.particulars || '').toLowerCase().includes(q) ||
+      (r.employees?.name || '').toLowerCase().includes(q) ||
+      (r.problem || '').toLowerCase().includes(q)
+    )
+  })
 
   return (
     <div className="space-y-4">
@@ -206,6 +251,10 @@ const ReplacementPage: React.FC = () => {
           <option value="">All Statuses</option>
           {REPLACEMENT_STATUSES.map(s => <option key={s}>{s}</option>)}
         </select>
+        <div className="relative flex-1 max-w-sm">
+          <Search size={15} className="absolute left-3 top-1/2 -translate-y-1/2 text-gray-400" />
+          <input value={search} onChange={e => setSearch(e.target.value)} placeholder="Search asset, employee, problem..." className="input pl-9 py-2 text-sm" />
+        </div>
         {canEdit && (
           <button onClick={() => { setForm(f => ({ ...f, asset_id_search: '', asset_uuid: '', asset_label: '', employee_id: '', employee_name: '', department_name: '', problem: '', notes: '' })); setSearchMode('asset'); setEmpSearch(''); setSelectedEmpAssets([]); setModal(true) }} className="btn-primary flex items-center gap-2 ml-auto">
             <Plus size={16} /> New Request
@@ -232,15 +281,16 @@ const ReplacementPage: React.FC = () => {
             <tbody>
               {loading ? (
                 <tr><td colSpan={9} className="py-12 text-center"><LoadingSpinner /></td></tr>
-              ) : requests.length === 0 ? (
+              ) : filteredRequests.length === 0 ? (
                 <tr><td colSpan={9} className="py-8">
-                  <EmptyState title="No replacement requests" icon={<RefreshCw size={28} className="text-gray-400" />}
-                    action={canEdit ? <button onClick={() => setModal(true)} className="btn-primary text-sm">New Request</button> : undefined} />
+                  <EmptyState title={search ? 'No matching requests' : 'No replacement requests'} icon={<RefreshCw size={28} className="text-gray-400" />}
+                    action={canEdit && !search ? <button onClick={() => setModal(true)} className="btn-primary text-sm">New Request</button> : undefined} />
                 </td></tr>
-              ) : requests.map(r => {
+              ) : filteredRequests.map(r => {
                 const priCol = PRIORITY_COLORS[r.priority] || PRIORITY_COLORS['Medium']
                 const statCol = REPLACEMENT_STATUS_COLORS[r.status] || REPLACEMENT_STATUS_COLORS['Requested']
                 const next = allowedNextStatuses(r.status)
+                const canCancel = isAdmin && r.status !== 'Cancelled' && r.status !== 'Completed'
                 return (
                   <tr key={r.id} className="table-row">
                     <td className="table-cell">
@@ -270,7 +320,16 @@ const ReplacementPage: React.FC = () => {
                             <option value="">Move to...</option>
                             {next.map(s => <option key={s}>{s}</option>)}
                           </select>
-                        ) : <span className="text-xs text-gray-400">{r.status === 'Completed' ? '✓ Done' : 'No advance'}</span>}
+                        ) : <span className="text-xs text-gray-400">{r.status === 'Completed' ? '✓ Done' : r.status === 'Cancelled' ? 'Cancelled' : 'No advance'}</span>}
+                        {canCancel && (
+                          <button
+                            onClick={() => setCancelReq(r)}
+                            className="block mt-1 text-xs text-red-600 hover:text-red-800 hover:bg-red-50 px-2 py-0.5 rounded font-medium transition-colors"
+                            title="Cancel this replacement request"
+                          >
+                            Cancel Request
+                          </button>
+                        )}
                       </td>
                     )}
                   </tr>
@@ -456,6 +515,17 @@ const ReplacementPage: React.FC = () => {
           </div>
         </div>
       </Modal>
+
+      {/* Cancel replacement request confirmation */}
+      <ConfirmDialog
+        open={!!cancelReq}
+        onClose={() => setCancelReq(null)}
+        onConfirm={handleCancel}
+        title="Cancel Request"
+        message={`Cancel this replacement request for ${cancelReq?.assets?.asset_id || 'this asset'}? The asset will be set back to Available.`}
+        confirmLabel="Cancel Request"
+        loading={cancelling}
+      />
     </div>
   )
 }

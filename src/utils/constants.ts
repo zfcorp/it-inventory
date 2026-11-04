@@ -35,10 +35,11 @@ export const REPLACEMENT_STATUS_COLORS: Record<ReplacementStatus, { bg: string; 
   'Purchased':    { bg: 'bg-indigo-100', text: 'text-indigo-700' },
   'Issued':       { bg: 'bg-cyan-100',   text: 'text-cyan-700' },
   'Completed':    { bg: 'bg-green-100',  text: 'text-green-700' },
+  'Cancelled':    { bg: 'bg-red-100',    text: 'text-red-700' },
 }
 
 export const REPLACEMENT_STATUSES: ReplacementStatus[] = [
-  'Requested', 'For Approval', 'Approved', 'For Purchase', 'Purchased', 'Issued', 'Completed'
+  'Requested', 'For Approval', 'Approved', 'For Purchase', 'Purchased', 'Issued', 'Completed', 'Cancelled'
 ]
 
 export const PRIORITIES: Priority[] = ['Low', 'Medium', 'High', 'Critical']

@@ -23,6 +23,7 @@ export type ReplacementStatus =
   | 'Purchased'
   | 'Issued'
   | 'Completed'
+  | 'Cancelled'
 
 export type Priority = 'Low' | 'Medium' | 'High' | 'Critical'
 
@@ -52,6 +53,7 @@ export interface Employee {
   branch_id: string | null
   email: string | null
   phone: string | null
+  position: string | null
   departments?: Department
   branches?: Branch
   created_at: string

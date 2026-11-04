@@ -19,6 +19,7 @@ interface ParsedEmployee {
   branch: string
   email: string
   phone: string
+  position: string
   error?: string
 }
 
@@ -35,7 +36,7 @@ const EmployeesPage: React.FC = () => {
   const [modal, setModal] = useState<{ open: boolean; employee?: Employee }>({ open: false })
   const [deleteEmp, setDeleteEmp] = useState<Employee | null>(null)
   const [deleting, setDeleting] = useState(false)
-  const [form, setForm] = useState({ name: '', department_id: '', branch_id: '', email: '', phone: '' })
+  const [form, setForm] = useState({ name: '', department_id: '', branch_id: '', email: '', phone: '', position: '' })
   const [saving, setSaving] = useState(false)
   const [errors, setErrors] = useState<Record<string, string>>({})
 
@@ -67,10 +68,10 @@ const EmployeesPage: React.FC = () => {
 
   const downloadTemplate = () => {
     const ws = XLSX.utils.aoa_to_sheet([
-      ['Name', 'Department', 'Branch', 'Email', 'Phone'],
-      ['Juan Dela Cruz', 'Operations', 'Main Office', 'juan@company.com', '+63 912 345 6789'],
+      ['Name', 'Department', 'Branch', 'Email', 'Phone', 'Position'],
+      ['Juan Dela Cruz', 'Operations', 'Main Office', 'juan@company.com', '+63 912 345 6789', 'IT Officer'],
     ])
-    ws['!cols'] = [{ wch: 24 }, { wch: 18 }, { wch: 18 }, { wch: 26 }, { wch: 20 }]
+    ws['!cols'] = [{ wch: 24 }, { wch: 18 }, { wch: 18 }, { wch: 26 }, { wch: 20 }, { wch: 22 }]
     const wb = XLSX.utils.book_new()
     XLSX.utils.book_append_sheet(wb, ws, 'Employees Template')
     XLSX.writeFile(wb, 'Employee_Import_Template.xlsx')
@@ -98,6 +99,7 @@ const EmployeesPage: React.FC = () => {
           branch: String(r['Branch'] || r['branch'] || '').trim(),
           email: String(r['Email'] || r['email'] || '').trim(),
           phone: String(r['Phone'] || r['phone'] || '').trim(),
+          position: String(r['Position'] || r['position'] || r['Job Title'] || '').trim(),
           error,
         }
       })
@@ -120,6 +122,7 @@ const EmployeesPage: React.FC = () => {
         branch_id: branch?.id || null,
         email: row.email || null,
         phone: row.phone || null,
+        position: row.position || null,
         created_at: new Date().toISOString(),
       })
       if (!error) imported++
@@ -138,15 +141,15 @@ const EmployeesPage: React.FC = () => {
     if (fileRef.current) fileRef.current.value = ''
   }
 
-  const openAdd = () => { setForm({ name: '', department_id: '', branch_id: '', email: '', phone: '' }); setErrors({}); setModal({ open: true }) }
-  const openEdit = (emp: Employee) => { setForm({ name: emp.name, department_id: emp.department_id || '', branch_id: emp.branch_id || '', email: emp.email || '', phone: emp.phone || '' }); setErrors({}); setModal({ open: true, employee: emp }) }
+  const openAdd = () => { setForm({ name: '', department_id: '', branch_id: '', email: '', phone: '', position: '' }); setErrors({}); setModal({ open: true }) }
+  const openEdit = (emp: Employee) => { setForm({ name: emp.name, department_id: emp.department_id || '', branch_id: emp.branch_id || '', email: emp.email || '', phone: emp.phone || '', position: emp.position || '' }); setErrors({}); setModal({ open: true, employee: emp }) }
 
   const handleSave = async () => {
     const e: Record<string, string> = {}
     if (!form.name.trim()) e.name = 'Name is required'
     if (Object.keys(e).length) { setErrors(e); return }
     setSaving(true)
-    const payload = { name: form.name.trim(), department_id: form.department_id || null, branch_id: form.branch_id || null, email: form.email || null, phone: form.phone || null }
+    const payload = { name: form.name.trim(), department_id: form.department_id || null, branch_id: form.branch_id || null, email: form.email || null, phone: form.phone || null, position: form.position.trim() || null }
     if (modal.employee) {
       const { error } = await supabase.from('employees').update(payload).eq('id', modal.employee.id)
       if (!error) { toast('success', 'Employee updated'); await logAudit({ userProfile, action: `Updated employee ${form.name}` }) }
@@ -199,45 +202,54 @@ const EmployeesPage: React.FC = () => {
         )}
       </div>
 
-      <div className="bg-white rounded-xl shadow-sm border border-gray-200 overflow-hidden">
-        <table className="w-full text-sm">
-          <thead>
-            <tr className="bg-gray-50 border-b border-gray-200">
-              <th className="table-header">Name</th>
-              <th className="table-header">Department</th>
-              <th className="table-header">Branch</th>
-              <th className="table-header">Email</th>
-              <th className="table-header">Phone</th>
-              <th className="table-header w-28">Actions</th>
-            </tr>
-          </thead>
-          <tbody>
-            {loading ? (
-              <tr><td colSpan={6} className="py-12 text-center"><LoadingSpinner /></td></tr>
-            ) : filtered.length === 0 ? (
-              <tr><td colSpan={6} className="py-8">
-                <EmptyState title="No employees found" message="Add employees to track equipment assignments" icon={<Users size={28} className="text-gray-400" />}
-                  action={canEdit ? <button onClick={openAdd} className="btn-primary text-sm">Add Employee</button> : undefined} />
-              </td></tr>
-            ) : filtered.map(emp => (
-              <tr key={emp.id} className="table-row">
-                <td className="table-cell font-medium text-gray-900">{emp.name}</td>
-                <td className="table-cell">{emp.departments?.name || '—'}</td>
-                <td className="table-cell">{emp.branches?.name || '—'}</td>
-                <td className="table-cell text-gray-500">{emp.email || '—'}</td>
-                <td className="table-cell text-gray-500">{emp.phone || '—'}</td>
-                <td className="table-cell">
-                  <div className="flex gap-1">
-                    <button onClick={() => navigate(`/employees/${emp.id}`)} className="p-1.5 hover:bg-blue-50 hover:text-blue-600 rounded-lg" title="View Profile"><Eye size={14} /></button>
-                    {canEdit && <button onClick={() => openEdit(emp)} className="p-1.5 hover:bg-yellow-50 hover:text-yellow-600 rounded-lg" title="Edit"><Edit2 size={14} /></button>}
-                    {role === 'admin' && <button onClick={() => setDeleteEmp(emp)} className="p-1.5 hover:bg-red-50 hover:text-red-600 rounded-lg" title="Delete"><Trash2 size={14} /></button>}
-                  </div>
-                </td>
-              </tr>
-            ))}
-          </tbody>
-        </table>
-      </div>
+      {/* Two-column layout — employees split across two tables */}
+      {loading ? (
+        <div className="py-12 text-center"><LoadingSpinner /></div>
+      ) : filtered.length === 0 ? (
+        <div className="bg-white rounded-xl shadow-sm border border-gray-200 py-8">
+          <EmptyState title="No employees found" message="Add employees to track equipment assignments" icon={<Users size={28} className="text-gray-400" />}
+            action={canEdit ? <button onClick={openAdd} className="btn-primary text-sm">Add Employee</button> : undefined} />
+        </div>
+      ) : (
+        <div className="grid grid-cols-2 gap-3">
+          {[0, 1].map(col => {
+            const half = Math.ceil(filtered.length / 2)
+            const rows = filtered.slice(col * half, col * half + half)
+            return (
+              <div key={col} className="bg-white rounded-xl shadow-sm border border-gray-200 overflow-hidden">
+                <table className="w-full text-sm">
+                  <thead>
+                    <tr className="bg-gray-50 border-b border-gray-200">
+                      <th className="table-header">Name / Department</th>
+                      <th className="table-header">Branch</th>
+                      <th className="table-header w-28">Actions</th>
+                    </tr>
+                  </thead>
+                  <tbody>
+                    {rows.map(emp => (
+                      <tr key={emp.id} className="table-row">
+                        <td className="table-cell">
+                          <div className="font-medium text-gray-900">{emp.name}</div>
+                          <div className="text-xs text-gray-400">{emp.departments?.name || <span className="italic">No department</span>}</div>
+                          {emp.position && <div className="text-xs text-gray-400">{emp.position}</div>}
+                        </td>
+                        <td className="table-cell">{emp.branches?.name || '—'}</td>
+                        <td className="table-cell">
+                          <div className="flex gap-1">
+                            <button onClick={() => navigate(`/employees/${emp.id}`)} className="p-1.5 hover:bg-blue-50 hover:text-blue-600 rounded-lg" title="View Profile"><Eye size={14} /></button>
+                            {canEdit && <button onClick={() => openEdit(emp)} className="p-1.5 hover:bg-yellow-50 hover:text-yellow-600 rounded-lg" title="Edit"><Edit2 size={14} /></button>}
+                            {role === 'admin' && <button onClick={() => setDeleteEmp(emp)} className="p-1.5 hover:bg-red-50 hover:text-red-600 rounded-lg" title="Delete"><Trash2 size={14} /></button>}
+                          </div>
+                        </td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+              </div>
+            )
+          })}
+        </div>
+      )}
 
       {/* Add/Edit Modal */}
       <Modal open={modal.open} onClose={() => setModal({ open: false })} title={modal.employee ? 'Edit Employee' : 'Add Employee'} size="md">
@@ -260,6 +272,10 @@ const EmployeesPage: React.FC = () => {
               <option value="">Select branch...</option>
               {branches.map(b => <option key={b.id} value={b.id}>{b.name}</option>)}
             </select>
+          </div>
+          <div>
+            <label className="label">Position / Job Title</label>
+            <input className="input" value={form.position} onChange={e => setForm(f => ({ ...f, position: e.target.value }))} placeholder="e.g. IT Officer, Loan Processor" />
           </div>
           <div>
             <label className="label">Email</label>
@@ -290,7 +306,7 @@ const EmployeesPage: React.FC = () => {
             >
               <Upload size={32} className="text-gray-300 mx-auto mb-3" />
               <p className="text-sm font-semibold text-gray-600">Click to upload Excel or CSV</p>
-              <p className="text-xs text-gray-400 mt-1">Columns: Name, Department, Branch, Email, Phone</p>
+              <p className="text-xs text-gray-400 mt-1">Columns: Name, Department, Branch, Email, Phone, Position</p>
             </div>
             <input ref={fileRef} type="file" accept=".xlsx,.csv" onChange={e => { const f = e.target.files?.[0]; if (f) parseEmployeeFile(f) }} className="hidden" />
             <p className="text-xs text-gray-400 mt-4">
@@ -322,6 +338,7 @@ const EmployeesPage: React.FC = () => {
                     <th className="table-header">Department</th>
                     <th className="table-header">Branch</th>
                     <th className="table-header">Email</th>
+                    <th className="table-header">Position</th>
                     <th className="table-header">Status</th>
                   </tr>
                 </thead>
@@ -333,6 +350,7 @@ const EmployeesPage: React.FC = () => {
                       <td className="table-cell text-gray-500">{r.department || '—'}</td>
                       <td className="table-cell text-gray-500">{r.branch || '—'}</td>
                       <td className="table-cell text-gray-500">{r.email || '—'}</td>
+                      <td className="table-cell text-gray-500">{r.position || '—'}</td>
                       <td className="table-cell">
                         {r.error
                           ? <span className="text-red-500 font-medium">{r.error}</span>

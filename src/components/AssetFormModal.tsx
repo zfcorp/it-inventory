@@ -2,6 +2,7 @@ import React, { useState, useEffect } from 'react'
 import Modal from './ui/Modal'
 import { supabase } from '../lib/supabase'
 import { useAuth } from '../contexts/AuthContext'
+import { useToast } from './ui/Toast'
 import { logAudit } from '../utils/auditLogger'
 import { ASSET_STATUSES } from '../utils/constants'
 import DateInput from './ui/DateInput'
@@ -15,13 +16,35 @@ interface Props {
   categories: Category[]
   branches: Branch[]
   employees: Employee[]
+  defaultCategoryId?: string
 }
 
 // Who is this issued to?
 type IssuedToMode = 'employee' | 'branch' | 'none'
 
-const AssetFormModal: React.FC<Props> = ({ open, onClose, onSaved, asset, categories, branches, employees }) => {
+// Field wrapper — defined OUTSIDE the modal so React never treats it as a new
+// component type on re-render (which would destroy focus on every keystroke).
+const F = ({
+  label, name, required, errors, children,
+}: {
+  label: string
+  name: string
+  required?: boolean
+  errors: Record<string, string>
+  children: React.ReactNode
+}) => (
+  <div>
+    <label className="label">
+      {label}{required && <span className="text-red-500 ml-0.5">*</span>}
+    </label>
+    {children}
+    {errors[name] && <p className="text-xs text-red-500 mt-1">{errors[name]}</p>}
+  </div>
+)
+
+const AssetFormModal: React.FC<Props> = ({ open, onClose, onSaved, asset, categories, branches, employees, defaultCategoryId }) => {
   const { userProfile } = useAuth()
+  const toast = useToast()
   const isEdit = !!asset
 
   const [form, setForm] = useState({
@@ -45,6 +68,7 @@ const AssetFormModal: React.FC<Props> = ({ open, onClose, onSaved, asset, catego
   const [saving, setSaving] = useState(false)
 
   useEffect(() => {
+    if (!open) return          // modal closed — do nothing
     if (asset) {
       // Determine mode from existing data
       const mode: IssuedToMode = asset.issued_to_employee_id
@@ -70,9 +94,26 @@ const AssetFormModal: React.FC<Props> = ({ open, onClose, onSaved, asset, catego
         imei: '',
       })
     } else {
+      // Add mode — reset form fresh with any tab default
       setIssuedToMode('none')
+      setForm({
+        date_acquired: '',
+        particulars: '',
+        asset_id: '',
+        serial_no: '',
+        cost_per_unit: '',
+        issued_to_employee_id: '',
+        issued_to_branch_id: '',
+        location: '',
+        date_issued: '',
+        notes: '',
+        status: 'Available' as AssetStatus,
+        category_id: defaultCategoryId || '',
+        branch_id: '',
+        imei: '',
+      })
     }
-  }, [asset])
+  }, [open, asset])
 
   // Prefill IMEI from asset_details when editing (stored as JSON, not on the asset row)
   useEffect(() => {
@@ -108,6 +149,16 @@ const AssetFormModal: React.FC<Props> = ({ open, onClose, onSaved, asset, catego
     if (mode === 'none') {
       set('issued_to_employee_id', '')
       set('issued_to_branch_id', '')
+      // Capturing a return: only when editing an asset that is currently
+      // assigned to an employee and the user is unassigning it.
+      if (isEdit && asset?.issued_to_employee_id) {
+        const today = new Date().toISOString().split('T')[0]
+        set('date_issued', today)
+        const prefix = `Returned: ${today}`
+        if (!form.notes.includes(prefix)) {
+          set('notes', form.notes ? `${prefix}\n${form.notes}` : prefix)
+        }
+      }
     }
   }
 
@@ -139,6 +190,15 @@ const AssetFormModal: React.FC<Props> = ({ open, onClose, onSaved, asset, catego
         .insert({ asset_id: assetId, detail_data: { IMEI: imei } })
       if (error) throw error
     }
+  }
+
+  // Soft-validate IMEI length: warn (but still save) when it is non-empty and
+  // not exactly 15 digits. Admins may legitimately have non-standard values.
+  const validateAndSaveImei = async (assetId: string, imei: string) => {
+    if (imei && !/^\d{15}$/.test(imei)) {
+      toast('warning', 'IMEI should be 15 digits — saved anyway')
+    }
+    await saveImei(assetId, imei)
   }
 
   const handleSave = async () => {
@@ -193,7 +253,7 @@ const AssetFormModal: React.FC<Props> = ({ open, onClose, onSaved, asset, catego
         await logAudit({ userProfile, action: `Updated asset ${form.asset_id}`, assetId: form.asset_id, previousValue: asset!.status, newValue: autoStatus })
         const imei = form.imei.trim()
         if (imei) {
-          try { await saveImei(asset!.id, imei) }
+          try { await validateAndSaveImei(asset!.id, imei) }
           catch (e) { console.error('Failed to save IMEI:', e) }
         }
         onSaved()
@@ -211,7 +271,7 @@ const AssetFormModal: React.FC<Props> = ({ open, onClose, onSaved, asset, catego
         await logAudit({ userProfile, action: `Created asset ${form.asset_id} — ${form.particulars}`, assetId: form.asset_id })
         const imei = form.imei.trim()
         if (imei) {
-          try { await saveImei((data as Asset).id, imei) }
+          try { await validateAndSaveImei((data as Asset).id, imei) }
           catch (e) { console.error('Failed to save IMEI:', e) }
         }
         onSaved()
@@ -220,32 +280,24 @@ const AssetFormModal: React.FC<Props> = ({ open, onClose, onSaved, asset, catego
     setSaving(false)
   }
 
-  // IMEI only applies to phones — show the field when the selected category is a "Company Phone"
+  // IMEI applies to phones and tablets — show the field when the selected category is "Company Phone" or "Tablet"
   const selectedCategory = categories.find(c => c.id === form.category_id)
-  const isPhone = selectedCategory?.name === 'Company Phone'
-
-  const F = ({ label, name, required, children }: { label: string; name: string; required?: boolean; children: React.ReactNode }) => (
-    <div>
-      <label className="label">{label}{required && <span className="text-red-500 ml-0.5">*</span>}</label>
-      {children}
-      {errors[name] && <p className="text-xs text-red-500 mt-1">{errors[name]}</p>}
-    </div>
-  )
+  const hasImei = selectedCategory?.name === 'Company Phone' || selectedCategory?.name === 'Tablet'
 
   return (
     <Modal open={open} onClose={onClose} title={isEdit ? `Edit Asset — ${asset?.asset_id}` : 'Add New Asset'} size="2xl">
       <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
-        <F label="Particulars" name="particulars" required>
+        <F label="Particulars" name="particulars" required errors={errors}>
           <input className={`input ${errors.particulars ? 'border-red-400' : ''}`} value={form.particulars} onChange={e => set('particulars', e.target.value)} placeholder="e.g. Dell Latitude Laptop" />
         </F>
-        <F label="Asset ID" name="asset_id" required>
+        <F label="Asset ID" name="asset_id" required errors={errors}>
           <input className={`input font-mono ${errors.asset_id ? 'border-red-400' : ''}`} value={form.asset_id} onChange={e => set('asset_id', e.target.value)} placeholder="e.g. LAP-001" />
         </F>
-        <F label="Serial Number" name="serial_no">
+        <F label="Serial Number" name="serial_no" errors={errors}>
           <input className="input font-mono" value={form.serial_no} onChange={e => set('serial_no', e.target.value)} placeholder="Manufacturer serial number" />
         </F>
-        {isPhone && (
-          <F label="IMEI Number" name="imei">
+        {hasImei && (
+          <F label="IMEI Number" name="imei" errors={errors}>
             <input
               className="input font-mono"
               value={form.imei}
@@ -254,26 +306,27 @@ const AssetFormModal: React.FC<Props> = ({ open, onClose, onSaved, asset, catego
               inputMode="numeric"
               maxLength={17}
             />
+            <p className="text-xs text-gray-400 mt-1">Enter 15-digit IMEI number</p>
           </F>
         )}
-        <F label="Category" name="category_id">
+        <F label="Category" name="category_id" errors={errors}>
           <select className="input" value={form.category_id} onChange={e => set('category_id', e.target.value)}>
             <option value="">Select category...</option>
             {categories.map(c => <option key={c.id} value={c.id}>{c.name}</option>)}
           </select>
         </F>
-        <F label="Date Acquired" name="date_acquired">
+        <F label="Date Acquired" name="date_acquired" errors={errors}>
           <DateInput value={form.date_acquired} onChange={v => set('date_acquired', v)} />
         </F>
-        <F label="Cost Per Unit (₱)" name="cost_per_unit">
+        <F label="Cost Per Unit (₱)" name="cost_per_unit" errors={errors}>
           <input type="number" min="0" step="0.01" className="input" value={form.cost_per_unit} onChange={e => set('cost_per_unit', e.target.value)} placeholder="0.00" />
         </F>
-        <F label="Status" name="status">
+        <F label="Status" name="status" errors={errors}>
           <select className="input" value={form.status} onChange={e => set('status', e.target.value as AssetStatus)}>
             {ASSET_STATUSES.map(s => <option key={s}>{s}</option>)}
           </select>
         </F>
-        <F label="Home Branch (Location)" name="branch_id">
+        <F label="Home Branch (Location)" name="branch_id" errors={errors}>
           <select className="input" value={form.branch_id} onChange={e => set('branch_id', e.target.value)}>
             <option value="">Select branch...</option>
             {branches.map(b => <option key={b.id} value={b.id}>{b.name}</option>)}
@@ -305,7 +358,14 @@ const AssetFormModal: React.FC<Props> = ({ open, onClose, onSaved, asset, catego
           </div>
 
           {issuedToMode === 'employee' && (
-            <select className="input" value={form.issued_to_employee_id} onChange={e => set('issued_to_employee_id', e.target.value)}>
+            <select className="input" value={form.issued_to_employee_id} onChange={e => {
+              set('issued_to_employee_id', e.target.value)
+              // Auto-fill the issue date on assignment, but never overwrite an
+              // existing date the user already entered.
+              if (e.target.value && !form.date_issued) {
+                set('date_issued', new Date().toISOString().split('T')[0])
+              }
+            }}>
               <option value="">Select employee...</option>
               {employees.map(e => <option key={e.id} value={e.id}>{e.name}</option>)}
             </select>
@@ -323,11 +383,11 @@ const AssetFormModal: React.FC<Props> = ({ open, onClose, onSaved, asset, catego
           )}
         </div>
 
-        <F label="Date Issued" name="date_issued">
+        <F label="Date Issued" name="date_issued" errors={errors}>
           <DateInput value={form.date_issued} onChange={v => set('date_issued', v)} />
         </F>
 
-        <F label="Location / Installed At" name="location">
+        <F label="Location / Installed At" name="location" errors={errors}>
           <input
             className="input"
             value={form.location}
@@ -345,7 +405,7 @@ const AssetFormModal: React.FC<Props> = ({ open, onClose, onSaved, asset, catego
         </F>
 
         <div className="md:col-span-2">
-          <F label="Notes" name="notes">
+          <F label="Notes" name="notes" errors={errors}>
             <textarea className="input resize-none" rows={3} value={form.notes} onChange={e => set('notes', e.target.value)} placeholder="Additional notes, condition, remarks..." />
           </F>
         </div>
