@@ -62,10 +62,17 @@ Create a `.env` file in the project root with the following keys:
 ```env
 VITE_SUPABASE_URL=https://<your-project-ref>.supabase.co
 VITE_SUPABASE_ANON_KEY=<your-anon-key>
-VITE_SUPABASE_SERVICE_ROLE_KEY=<your-service-role-key>
 ```
 
-> The service role key is used only for admin operations (user management). Never expose it on a public-facing deployment — restrict it to server-side or trusted admin contexts.
+> **There is no service-role key variable any more.** Vite inlines every `VITE_*` variable into the public JavaScript bundle, so the old `VITE_SUPABASE_SERVICE_ROLE_KEY` shipped the key to every visitor. Admin password resets now go through the `admin-reset-password` Supabase Edge Function, which reads `SUPABASE_SERVICE_ROLE_KEY` from the server-side environment (deployed Edge Functions get `SUPABASE_URL`, `SUPABASE_ANON_KEY` and `SUPABASE_SERVICE_ROLE_KEY` automatically). If needed, set it explicitly with `supabase secrets set SUPABASE_SERVICE_ROLE_KEY=<your-service-role-key>`, then `supabase functions deploy admin-reset-password`.
+
+### ⚠️ Required migration — rotate the service-role key
+
+The service-role key was previously exposed in the deployed browser bundle. **You must rotate it now**, even though the client no longer uses it:
+
+1. Supabase Dashboard → Project Settings → API → **rotate the `service_role` key**.
+2. Remove `VITE_SUPABASE_SERVICE_ROLE_KEY` from the Vercel project's environment variables (if set) and redeploy.
+3. Deploy the Edge Function: `supabase functions deploy admin-reset-password` (the new key is picked up automatically).
 
 ---
 
@@ -84,8 +91,7 @@ src/
 ├── contexts/
 │   └── AuthContext.tsx            Auth state + user profile
 ├── lib/
-│   ├── supabase.ts                Supabase anon client
-│   └── supabaseAdmin.ts           Supabase service-role client
+│   └── supabase.ts                Supabase anon client
 ├── pages/
 │   ├── DashboardPage.tsx          Overview stats + charts + alerts
 │   ├── InventoryPage.tsx          Asset table with tabs per category
@@ -99,6 +105,7 @@ src/
 │   ├── UsersPage.tsx              Admin-only user management
 │   ├── SettingsPage.tsx           Admin-only app settings
 │   └── LoginPage.tsx              Login + forgot password
+│   └── ResetPasswordPage.tsx      Set new password from recovery link
 └── utils/
     ├── constants.ts               Statuses, formatters, chart colors
     ├── export.ts                  Excel / CSV export helpers
@@ -216,7 +223,7 @@ Printable A4 form for reporting hardware issues, linked to a specific asset.
 
 ## Database Tables
 
-The app expects the following Supabase tables:
+The app expects the following Supabase tables (see `supabase/migrations/` — run `001_initial_schema.sql`, `002_issued_to_branch.sql`, then `003_schema_reconcile.sql` in the Supabase SQL Editor; all migrations are idempotent). Migration 003 adds `employees.position` and `assets.location`, widens the status CHECK constraints to the full union used by the app (including `Released`, `Disposed`, `Issued`, maintenance results `Broken`/`Retired`, replacement `Cancelled`), and adds a server-side `assets.updated_at` trigger.
 
 | Table | Description |
 |---|---|

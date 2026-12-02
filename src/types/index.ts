@@ -3,6 +3,7 @@
 export type AssetStatus =
   | 'Working'
   | 'Available'
+  | 'Issued'
   | 'Under Repair'
   | 'For Replacement'
   | 'Replaced'

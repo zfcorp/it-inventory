@@ -1,7 +1,9 @@
 import type { AssetStatus, Priority, ReplacementStatus } from '../types'
 
+// Single source of truth for valid asset statuses — must stay in sync with
+// supabase/migrations/003_schema_reconcile.sql (assets_status_check).
 export const ASSET_STATUSES: AssetStatus[] = [
-  'Working', 'Available', 'Under Repair',
+  'Working', 'Available', 'Issued', 'Under Repair',
   'For Replacement', 'Replaced', 'Returned', 'Damaged',
   'Missing', 'Retired', 'Released', 'Disposed'
 ]
@@ -9,6 +11,7 @@ export const ASSET_STATUSES: AssetStatus[] = [
 export const STATUS_COLORS: Record<AssetStatus, { bg: string; text: string; dot: string }> = {
   'Working':         { bg: 'bg-green-100',   text: 'text-green-800',   dot: 'bg-green-500' },
   'Available':       { bg: 'bg-emerald-100', text: 'text-emerald-800', dot: 'bg-emerald-500' },
+  'Issued':          { bg: 'bg-cyan-100',    text: 'text-cyan-800',    dot: 'bg-cyan-500' },
   'Under Repair':    { bg: 'bg-yellow-100',  text: 'text-yellow-800',  dot: 'bg-yellow-500' },
   'For Replacement': { bg: 'bg-orange-100',  text: 'text-orange-800',  dot: 'bg-orange-500' },
   'Replaced':        { bg: 'bg-gray-100',    text: 'text-gray-600',    dot: 'bg-gray-400' },

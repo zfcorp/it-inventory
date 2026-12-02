@@ -1,7 +1,6 @@
 import React, { useEffect, useState, useCallback } from 'react'
 import { Plus, UserCog, Edit2, KeyRound, Eye, EyeOff } from 'lucide-react'
 import { supabase } from '../lib/supabase'
-import { getAdminClient } from '../lib/supabaseAdmin'
 import { useAuth } from '../contexts/AuthContext'
 import { useToast } from '../components/ui/Toast'
 import Modal from '../components/ui/Modal'
@@ -97,23 +96,17 @@ const UsersPage: React.FC = () => {
         setNewPassword('')
       }
     } else {
-      // Changing another user's password — use admin client
-      const adminClient = getAdminClient()
-      if (!adminClient) {
-        toast('error', 'Service role key not configured. Add VITE_SUPABASE_SERVICE_ROLE_KEY to your .env file.')
-        setSavingPassword(false)
-        return
-      }
-      const { error } = await adminClient.auth.admin.updateUserById(
-        passwordUser.id,
-        { password: newPassword }
-      )
-      if (error) {
-        if (error.message.includes('not authorized') || error.message.includes('invalid') || error.message.includes('placeholder')) {
-          toast('error', 'Add VITE_SUPABASE_SERVICE_ROLE_KEY to your .env file to change other users\' passwords')
-        } else {
-          toast('error', `Failed: ${error.message}`)
-        }
+      // Changing another user's password — delegated to the admin-reset-password
+      // Edge Function, which verifies the caller is an admin and uses the
+      // service-role key server-side (never shipped to the browser).
+      const { error: fnError } = await supabase.functions.invoke('admin-reset-password', {
+        body: { user_id: passwordUser.id, new_password: newPassword },
+      })
+      const message = (fnError as { message?: string } | null)?.message
+        || (fnError as { context?: { error?: string } } | null)?.context?.error
+        || 'Failed to update password'
+      if (fnError) {
+        toast('error', message)
       } else {
         await logAudit({ userProfile, action: `Changed password for ${passwordUser.email}` })
         toast('success', `Password updated for ${passwordUser.email}`)
@@ -326,8 +319,8 @@ const UsersPage: React.FC = () => {
           <div className="bg-amber-50 border border-amber-100 rounded-xl px-4 py-3">
             <p className="text-xs text-amber-700">
               {passwordUser?.id === userProfile?.id
-                ? '✓ Changing your own password — no service role key needed'
-                : 'Changing another user\'s password requires VITE_SUPABASE_SERVICE_ROLE_KEY in your .env file'
+              ? 'Changing your own password uses your current session'
+              : 'Changing another user\'s password is verified server-side (admin-only Edge Function)'
               }
             </p>
           </div>
