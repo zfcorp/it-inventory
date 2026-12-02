@@ -249,13 +249,13 @@ const Header: React.FC = () => {
       </div>
       <div className="lg:hidden w-10" />
 
-      {/* Global search */}
-      <div className="flex-1 max-w-xs mx-4 hidden md:block relative">
-        <GlobalSearch />
-      </div>
-
       {/* Right side */}
       <div className="flex items-center gap-2 ml-auto">
+        {/* Global search — next to bell */}
+        <div className="hidden md:block relative w-64">
+          <GlobalSearch />
+        </div>
+
         {/* Bell */}
         <button className="relative p-2 hover:bg-gray-100 rounded-xl transition-colors group">
           <Bell size={17} className="text-gray-400 group-hover:text-gray-600" />

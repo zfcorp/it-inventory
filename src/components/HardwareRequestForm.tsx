@@ -86,8 +86,8 @@ const Document: React.FC<DocProps> = (p) => {
       <hr style={s.rule} />
       <p style={s.title}>Hardware Request Form</p>
 
-      {/* Two-column layout for sections 1–3 */}
-      <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '0 20px', marginBottom: '10px' }}>
+      {/* Sections 1 → 3 → 2 → 4 stacked vertically */}
+      <div style={{ marginBottom: '10px' }}>
         {/* Section 1 */}
         <div style={s.sec}>
           <div style={s.sHead}>1. Hardware Type <span style={{ fontWeight: 400, fontSize: '7.5pt' }}>(check all that apply)</span></div>
@@ -98,6 +98,14 @@ const Document: React.FC<DocProps> = (p) => {
             <div style={{ ...s.chk, gridColumn: '1 / -1' }}>
               {cb(p.hardwareTypes.includes('Other'))} Other: {p.otherHardware || <span style={{ color: '#9ca3af' }}>___________</span>}
             </div>
+          </div>
+        </div>
+
+        {/* Section 2 */}
+        <div style={s.sec}>
+          <div style={s.sHead}>2. Quantity Needed</div>
+          <div style={{ ...s.line, paddingLeft: '8px' }}>
+            {p.quantityDescription || (p.quantity && p.hardwareTypes.length > 0 ? `${p.quantity} ${p.hardwareTypes.join(', ')}` : '\u00A0')}
           </div>
         </div>
 
@@ -112,14 +120,6 @@ const Document: React.FC<DocProps> = (p) => {
               {cb(p.reasons.includes('Other'))} Other: {p.otherReason || <span style={{ color: '#9ca3af' }}>___________</span>}
             </div>
           </div>
-        </div>
-      </div>
-
-      {/* Section 2 */}
-      <div style={s.sec}>
-        <div style={s.sHead}>2. Quantity Needed</div>
-        <div style={{ ...s.line, paddingLeft: '8px' }}>
-          {p.quantityDescription || (p.quantity && p.hardwareTypes.length > 0 ? `${p.quantity} ${p.hardwareTypes.join(', ')}` : '\u00A0')}
         </div>
       </div>
 

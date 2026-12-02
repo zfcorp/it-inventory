@@ -9,6 +9,7 @@ import Modal from '../components/ui/Modal'
 import ConfirmDialog from '../components/ui/ConfirmDialog'
 import EmptyState from '../components/ui/EmptyState'
 import LoadingSpinner from '../components/ui/LoadingSpinner'
+import Pagination from '../components/ui/Pagination'
 import { logAudit } from '../utils/auditLogger'
 import type { Employee, Department, Branch } from '../types'
 
@@ -23,12 +24,16 @@ interface ParsedEmployee {
   error?: string
 }
 
+const PAGE_SIZE = 50
+
 const EmployeesPage: React.FC = () => {
   const navigate = useNavigate()
   const { userProfile } = useAuth()
   const toast = useToast()
 
   const [employees, setEmployees] = useState<Employee[]>([])
+  const [total, setTotal] = useState(0)
+  const [page, setPage] = useState(1)
   const [departments, setDepartments] = useState<Department[]>([])
   const [branches, setBranches] = useState<Branch[]>([])
   const [search, setSearch] = useState('')
@@ -53,18 +58,31 @@ const EmployeesPage: React.FC = () => {
 
   const fetchAll = useCallback(async () => {
     setLoading(true)
+    let q = supabase
+      .from('employees')
+      .select(`*, departments(id,name), branches(id,name)`, { count: 'exact' })
+      .order('name')
+
+    if (search.trim()) {
+      q = q.or(`name.ilike.%${search.trim()}%,departments.name.ilike.%${search.trim()}%`)
+    }
+
+    q = q.range((page - 1) * PAGE_SIZE, page * PAGE_SIZE - 1)
+
     const [empRes, deptRes, brRes] = await Promise.all([
-      supabase.from('employees').select(`*, departments(id,name), branches(id,name)`).order('name'),
+      q,
       supabase.from('departments').select('*').order('name'),
       supabase.from('branches').select('*').order('name'),
     ])
     if (empRes.data) setEmployees(empRes.data as Employee[])
+    setTotal(empRes.count || 0)
     if (deptRes.data) setDepartments(deptRes.data as Department[])
     if (brRes.data) setBranches(brRes.data as Branch[])
     setLoading(false)
-  }, [])
+  }, [search, page])
 
   useEffect(() => { fetchAll() }, [fetchAll])
+  useEffect(() => { setPage(1) }, [search])
 
   const downloadTemplate = () => {
     const ws = XLSX.utils.aoa_to_sheet([
@@ -175,10 +193,7 @@ const EmployeesPage: React.FC = () => {
     fetchAll()
   }
 
-  const filtered = employees.filter(e =>
-    !search || e.name.toLowerCase().includes(search.toLowerCase()) ||
-    (e.departments?.name || '').toLowerCase().includes(search.toLowerCase())
-  )
+  const filtered = employees // server-side filtered and paginated
 
   return (
     <div className="space-y-4">
@@ -211,44 +226,48 @@ const EmployeesPage: React.FC = () => {
             action={canEdit ? <button onClick={openAdd} className="btn-primary text-sm">Add Employee</button> : undefined} />
         </div>
       ) : (
-        <div className="grid grid-cols-2 gap-3">
-          {[0, 1].map(col => {
-            const half = Math.ceil(filtered.length / 2)
-            const rows = filtered.slice(col * half, col * half + half)
-            return (
-              <div key={col} className="bg-white rounded-xl shadow-sm border border-gray-200 overflow-hidden">
-                <table className="w-full text-sm">
-                  <thead>
-                    <tr className="bg-gray-50 border-b border-gray-200">
-                      <th className="table-header">Name / Department</th>
-                      <th className="table-header">Branch</th>
-                      <th className="table-header w-28">Actions</th>
-                    </tr>
-                  </thead>
-                  <tbody>
-                    {rows.map(emp => (
-                      <tr key={emp.id} className="table-row">
-                        <td className="table-cell">
-                          <div className="font-medium text-gray-900">{emp.name}</div>
-                          <div className="text-xs text-gray-400">{emp.departments?.name || <span className="italic">No department</span>}</div>
-                          {emp.position && <div className="text-xs text-gray-400">{emp.position}</div>}
-                        </td>
-                        <td className="table-cell">{emp.branches?.name || '—'}</td>
-                        <td className="table-cell">
-                          <div className="flex gap-1">
-                            <button onClick={() => navigate(`/employees/${emp.id}`)} className="p-1.5 hover:bg-blue-50 hover:text-blue-600 rounded-lg" title="View Profile"><Eye size={14} /></button>
-                            {canEdit && <button onClick={() => openEdit(emp)} className="p-1.5 hover:bg-yellow-50 hover:text-yellow-600 rounded-lg" title="Edit"><Edit2 size={14} /></button>}
-                            {role === 'admin' && <button onClick={() => setDeleteEmp(emp)} className="p-1.5 hover:bg-red-50 hover:text-red-600 rounded-lg" title="Delete"><Trash2 size={14} /></button>}
-                          </div>
-                        </td>
+        <>
+          <div className="text-xs text-gray-400">{total} employee{total !== 1 ? 's' : ''}</div>
+          <div className="grid grid-cols-2 gap-3">
+            {[0, 1].map(col => {
+              const half = Math.ceil(filtered.length / 2)
+              const rows = filtered.slice(col * half, col * half + half)
+              return (
+                <div key={col} className="bg-white rounded-xl shadow-sm border border-gray-200 overflow-hidden">
+                  <table className="w-full text-sm">
+                    <thead>
+                      <tr className="bg-gray-50 border-b border-gray-200">
+                        <th className="table-header">Name / Department</th>
+                        <th className="table-header">Branch</th>
+                        <th className="table-header w-28">Actions</th>
                       </tr>
-                    ))}
-                  </tbody>
-                </table>
-              </div>
-            )
-          })}
-        </div>
+                    </thead>
+                    <tbody>
+                      {rows.map(emp => (
+                        <tr key={emp.id} className="table-row">
+                          <td className="table-cell">
+                            <div className="font-medium text-gray-900">{emp.name}</div>
+                            <div className="text-xs text-gray-400">{emp.departments?.name || <span className="italic">No department</span>}</div>
+                            {emp.position && <div className="text-xs text-gray-400">{emp.position}</div>}
+                          </td>
+                          <td className="table-cell">{emp.branches?.name || '—'}</td>
+                          <td className="table-cell">
+                            <div className="flex gap-1">
+                              <button onClick={() => navigate(`/employees/${emp.id}`)} className="p-1.5 hover:bg-blue-50 hover:text-blue-600 rounded-lg" title="View Profile"><Eye size={14} /></button>
+                              {canEdit && <button onClick={() => openEdit(emp)} className="p-1.5 hover:bg-yellow-50 hover:text-yellow-600 rounded-lg" title="Edit"><Edit2 size={14} /></button>}
+                              {role === 'admin' && <button onClick={() => setDeleteEmp(emp)} className="p-1.5 hover:bg-red-50 hover:text-red-600 rounded-lg" title="Delete"><Trash2 size={14} /></button>}
+                            </div>
+                          </td>
+                        </tr>
+                      ))}
+                    </tbody>
+                  </table>
+                </div>
+              )
+            })}
+          </div>
+          <Pagination page={page} pageSize={PAGE_SIZE} total={total} onPageChange={setPage} />
+        </>
       )}
 
       {/* Add/Edit Modal */}

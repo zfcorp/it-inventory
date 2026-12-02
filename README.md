@@ -1,114 +1,71 @@
-# IT Inventory Management System
+# Zurich Finance Corp — IT Inventory System
 
-A professional internal IT Inventory and Asset Management System for company IT departments.
+A web-based IT asset management system built for Zurich Finance Corp. Tracks hardware inventory, employee accountability, maintenance records, and generates printable reports — all backed by a real-time Supabase database.
 
-## Features
-
-- **Dashboard** — Summary cards, charts by category/status/department, inventory value, alerts
-- **Inventory** — Spreadsheet-style table with add/edit/delete, status badges, pagination
-- **Asset Detail Profiles** — Category-specific technical details (computer specs, IMEI, IP, etc.)
-- **Employee Management** — Employee directory, assign/return assets, equipment profile
-- **Maintenance Tracking** — Full repair log with costs, technician, result tracking
-- **Replacement Tracking** — Workflow from Requested → Approved → Completed
-- **Reports** — 22 pre-built reports exportable to Excel, CSV, and PDF (print)
-- **Import/Export** — Bulk import via Excel/CSV with validation preview
-- **Audit Log** — Immutable action log for all inventory changes
-- **User Management** — IT Admin, IT Staff, Management/Viewer roles
-- **Settings** — Manage branches, departments, and categories
-- **Multi-branch support** — Track assets across multiple office locations
-- **Philippine Peso (₱)** currency throughout
+---
 
 ## Tech Stack
 
-- **Frontend:** React 18 + TypeScript + Vite
-- **Backend/DB/Auth:** Supabase (PostgreSQL + Row Level Security)
-- **UI:** Tailwind CSS + Lucide React icons
-- **Charts:** Recharts
-- **Export:** SheetJS (xlsx)
+| Layer | Technology |
+|---|---|
+| Frontend | React 18 + TypeScript |
+| Build tool | Vite |
+| Styling | Tailwind CSS |
+| Database / Auth | Supabase (PostgreSQL) |
+| Charts | Recharts |
+| Excel / CSV export | SheetJS (xlsx) |
+| Icons | Lucide React |
+| Routing | React Router v6 |
 
 ---
 
-## Setup Instructions
+## Getting Started
 
 ### Prerequisites
+
 - Node.js 18+
-- A [Supabase](https://supabase.com) account (free tier works)
+- A Supabase project (tables described below)
 
-### 1. Create a Supabase Project
-
-1. Go to [supabase.com](https://supabase.com) → New Project
-2. Name it (e.g., `it-inventory`), set a database password, choose a region close to your office
-3. Wait for the project to be ready (~1 minute)
-
-### 2. Run the Database Migration
-
-1. In your Supabase project, go to **SQL Editor**
-2. Open the file: `supabase/migrations/001_initial_schema.sql`
-3. Paste the entire contents into the SQL Editor
-4. Click **Run** — this creates all tables, indexes, RLS policies, and seeds the default categories
-
-### 3. Create the First Admin User
-
-1. In Supabase → **Authentication** → **Users** → **Add user**
-2. Enter the admin's email and password, click **Create user**
-3. Copy the new user's **UUID** from the Users list
-4. Go back to **SQL Editor** and run:
-
-```sql
-INSERT INTO public.user_profiles (id, email, full_name, role, is_active)
-VALUES (
-  'PASTE-USER-UUID-HERE',
-  'admin@yourcompany.com',
-  'IT Administrator',
-  'admin',
-  true
-);
-```
-
-### 4. Configure Environment Variables
-
-1. In your Supabase project → **Settings** → **API**
-2. Copy the **Project URL** and **anon/public key**
-3. Create a `.env` file in the project root (copy from `.env.example`):
-
-```env
-VITE_SUPABASE_URL=https://your-project-id.supabase.co
-VITE_SUPABASE_ANON_KEY=your-anon-key-here
-```
-
-### 5. Install and Run
+### Installation
 
 ```bash
+# 1. Clone the repo
+git clone <repo-url>
 cd it-inventory
+
+# 2. Install dependencies
 npm install
+
+# 3. Set up environment variables
+cp .env.example .env
+# Edit .env and fill in your Supabase credentials (see below)
+
+# 4. Start the dev server
 npm run dev
 ```
 
-Open [http://localhost:5173](http://localhost:5173) — log in with the admin credentials you created.
+The app runs at **http://localhost:5173** by default.
+
+### Build for production
+
+```bash
+npm run build       # outputs to /dist
+npm run preview     # preview the production build locally
+```
 
 ---
 
-## Deployment (Vercel)
+## Environment Variables
 
-1. Push this project to a GitHub repository
-2. Go to [vercel.com](https://vercel.com) → **New Project** → Import from GitHub
-3. Set the **Root Directory** to `it-inventory` (if not at repo root)
-4. Add environment variables:
-   - `VITE_SUPABASE_URL` → your Supabase project URL
-   - `VITE_SUPABASE_ANON_KEY` → your Supabase anon key
-5. Click **Deploy**
+Create a `.env` file in the project root with the following keys:
 
----
+```env
+VITE_SUPABASE_URL=https://<your-project-ref>.supabase.co
+VITE_SUPABASE_ANON_KEY=<your-anon-key>
+VITE_SUPABASE_SERVICE_ROLE_KEY=<your-service-role-key>
+```
 
-## User Roles
-
-| Role | Access |
-|------|--------|
-| **Admin** | Full access: inventory, employees, maintenance, replacement, reports, audit log, users, settings |
-| **Staff** | Add/edit inventory, issue equipment, log maintenance, create replacement requests, generate reports |
-| **Viewer** | Read-only: dashboard, inventory, reports (for management) |
-
-To create additional users: log in as Admin → **Users** → **Add User**
+> The service role key is used only for admin operations (user management). Never expose it on a public-facing deployment — restrict it to server-side or trusted admin contexts.
 
 ---
 
@@ -116,57 +73,211 @@ To create additional users: log in as Admin → **Users** → **Add User**
 
 ```
 src/
-  App.tsx                    # Routes and providers
-  main.tsx                   # Entry point
-  contexts/
-    AuthContext.tsx           # Auth + role state
-  components/
-    layout/                  # Sidebar, Header, Layout
-    ui/                      # Modal, Toast, StatusBadge, etc.
-    AssetFormModal.tsx        # Add/Edit asset form
-    ImportModal.tsx           # Excel/CSV import
-  pages/
-    LoginPage.tsx
-    DashboardPage.tsx
-    InventoryPage.tsx
-    AssetDetailPage.tsx
-    EmployeesPage.tsx
-    EmployeeProfilePage.tsx
-    MaintenancePage.tsx
-    ReplacementPage.tsx
-    ReportsPage.tsx
-    AuditLogPage.tsx
-    UsersPage.tsx
-    SettingsPage.tsx
-  lib/
-    supabase.ts               # Supabase client
-  types/
-    index.ts                  # All TypeScript types
-  utils/
-    constants.ts              # Status colors, formatters
-    export.ts                 # Excel/CSV export helpers
-    auditLogger.ts            # Audit log helper
-supabase/
-  migrations/
-    001_initial_schema.sql    # Full DB schema + seed data
+├── assets/             Static assets (logo, hero image)
+├── components/
+│   ├── layout/         Sidebar, Header, Layout wrapper
+│   ├── ui/             Reusable UI primitives (Modal, Toast, StatusBadge, etc.)
+│   ├── AssetFormModal.tsx         Add / Edit asset form
+│   ├── EmployeeAccountabilityReport.tsx
+│   ├── HardwareRequestForm.tsx
+│   └── HardwareIssueForm.tsx
+├── contexts/
+│   └── AuthContext.tsx            Auth state + user profile
+├── lib/
+│   ├── supabase.ts                Supabase anon client
+│   └── supabaseAdmin.ts           Supabase service-role client
+├── pages/
+│   ├── DashboardPage.tsx          Overview stats + charts + alerts
+│   ├── InventoryPage.tsx          Asset table with tabs per category
+│   ├── AssetDetailPage.tsx        Single asset detail + history
+│   ├── EmployeesPage.tsx          Employee list
+│   ├── EmployeeProfilePage.tsx    Employee profile + assigned assets
+│   ├── MaintenancePage.tsx        Maintenance records
+│   ├── ReplacementPage.tsx        Replacement tracking
+│   ├── ReportsPage.tsx            Accountability reports + printable forms
+│   ├── AuditLogPage.tsx           Admin-only audit trail
+│   ├── UsersPage.tsx              Admin-only user management
+│   ├── SettingsPage.tsx           Admin-only app settings
+│   └── LoginPage.tsx              Login + forgot password
+└── utils/
+    ├── constants.ts               Statuses, formatters, chart colors
+    ├── export.ts                  Excel / CSV export helpers
+    └── auditLogger.ts             Audit log writer
 ```
 
 ---
 
-## Import Template
+## Features
 
-Download the import template from the Inventory page toolbar (Template button).
+### Dashboard
+- Live count of total assets, broken down by status (Working, Available, For Repair, etc.)
+- Charts: assets by category (bar), assets by status (pie)
+- Smart alerts: unassigned assets, items for repair/replacement, missing asset IDs
+- Quick-drill alert panels that expand to show the affected assets
 
-Required columns: `Particulars`, `ID`
+### Inventory
+Organized into category tabs in the sidebar:
 
-Optional columns: `Date Acquired`, `Serial No.`, `Cost Per Unit`, `Issued To`, `Date Issued`, `Notes`, `Status`, `Category`, `Branch`
+| Tab | Categories covered |
+|---|---|
+| Laptops | Laptop |
+| PC | Desktop PC |
+| Printers | Printer, Multifunction Printer |
+| Routers | Router, Access Point |
+| HUB Switches | Hub Switch, Network Switch |
+| Monitors | Monitor |
+| Peripherals | Keyboard, Mouse, Headset, Webcam, Docking Station, and more |
+| Phones | Company Phone (active) |
+| Replaced Phones | Company Phone (status = Replaced) |
+| Tablets | Tablet |
+
+Each tab supports:
+- Full-text search (Asset ID, serial number, name)
+- Filters: status, branch, assignment, date acquired range
+- Add / Edit / Delete assets (role-dependent)
+- Per-asset IMEI Number field for phones and tablets
+- Excel and CSV export
+- Bulk import via Excel template
+- Pagination (50 per page)
+
+### Asset Detail
+- Full asset info: particulars, category, serial number, cost, location, status
+- Assignment history timeline
+- Edit inline
+
+### Employees
+- Two-column list (Name/Department + Branch)
+- Add / Edit / Delete employees
+- Bulk import via Excel template
+- Click through to employee profile
+
+### Employee Profile
+- All assets currently assigned to the employee
+- Total asset value
+- Contact info
+
+### Accountability Report
+- Select any employee from the sidebar list
+- Preview their full accountability sheet on screen
+- Export to Excel or CSV
+- **Print / Save as PDF** — generates a properly formatted A4 document with:
+  - Company header and logo
+  - Employee info block
+  - Assets table with headers repeated across pages
+  - Signature section (Received by / Issued by)
+  - Automatic page breaks that never split a row
+
+### Hardware Request Form
+Printable A4 form with:
+1. Hardware Type checklist
+2. Quantity Needed
+3. Reason for Request checklist
+4. Specifications / Model
+5. Related Assets (searchable link to existing assets)
+6. Approval workflow signatures (Requested By, Manager, IT Officer, President)
+
+### Hardware Issue Form
+Printable A4 form for reporting hardware issues, linked to a specific asset.
+
+### Maintenance
+- Log and track maintenance events per asset
+
+### Replacement
+- Track assets flagged for or undergoing replacement
+
+### Audit Log *(admin only)*
+- Full history of all create / update / delete actions with timestamps and user info
+
+### User Management *(admin only)*
+- View and manage system users
+- Roles: `admin`, `staff`, `viewer`
+
+### Settings *(admin only)*
+- Manage departments, branches, and categories
 
 ---
 
-## Notes
+## Roles & Permissions
 
-- The `no` column in the inventory table auto-increments globally (not per-category) via PostgreSQL SERIAL
-- Asset IDs must be unique system-wide (e.g., `LAP-001`, `MON-015`, `PH-008`)
-- Employees are records only — they do NOT have system login accounts
-- The audit log and asset history are append-only (no records are deleted)
-- PDF export uses browser print — click the Print button on any report page and use "Save as PDF"
+| Feature | Viewer | Staff | Admin |
+|---|:---:|:---:|:---:|
+| View inventory | ✓ | ✓ | ✓ |
+| Add / Edit assets | — | ✓ | ✓ |
+| Delete assets | — | — | ✓ |
+| View employees | ✓ | ✓ | ✓ |
+| Add / Edit employees | — | ✓ | ✓ |
+| Delete employees | — | — | ✓ |
+| View reports | ✓ | ✓ | ✓ |
+| Audit log | — | — | ✓ |
+| User management | — | — | ✓ |
+| Settings | — | — | ✓ |
+
+---
+
+## Database Tables
+
+The app expects the following Supabase tables:
+
+| Table | Description |
+|---|---|
+| `assets` | Core asset records |
+| `asset_details` | Extra JSON detail per asset (e.g. IMEI) — `detail_data` jsonb column |
+| `asset_history` | Change history per asset |
+| `categories` | Asset categories with `name` and `type_group` |
+| `branches` | Company branches / offices |
+| `departments` | Departments |
+| `employees` | Employee records |
+| `audit_logs` | System-wide audit trail |
+| `profiles` | Supabase auth user profiles with `role` field |
+
+### Key asset columns
+
+| Column | Type | Notes |
+|---|---|---|
+| `id` | uuid | Primary key |
+| `asset_id` | text | Human-readable ID (e.g. `Laptop_Z61`) |
+| `particulars` | text | Description / model |
+| `category_id` | uuid | FK → categories |
+| `serial_no` | text | Serial number |
+| `status` | text | Working, Available, For Repair, etc. |
+| `issued_to_employee_id` | uuid | FK → employees |
+| `issued_to_branch_id` | uuid | FK → branches |
+| `branch_id` | uuid | Home branch |
+| `cost_per_unit` | numeric | Purchase price |
+| `date_acquired` | date | |
+| `date_issued` | date | |
+| `location` | text | Physical location / room |
+| `notes` | text | Free-text remarks |
+| `no` | integer | Display order number |
+
+---
+
+## Deployment
+
+The project includes a GitHub Actions workflow at `.github/workflows/deploy.yml` for automated deployment. The build output is the `/dist` folder — serve it from any static host (Vercel, Netlify, GitHub Pages, etc.).
+
+For Vercel, the recommended `vercel.json`:
+
+```json
+{
+  "rewrites": [{ "source": "/(.*)", "destination": "/index.html" }]
+}
+```
+
+This handles client-side routing so direct URL access and page refreshes work correctly.
+
+---
+
+## Scripts
+
+| Command | Description |
+|---|---|
+| `npm run dev` | Start development server (http://localhost:5173) |
+| `npm run build` | Type-check and build for production |
+| `npm run preview` | Preview the production build locally |
+
+---
+
+## License
+
+Internal use — Zurich Finance Corp. Not for public distribution.

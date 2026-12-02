@@ -32,11 +32,22 @@ interface AssetRow {
 
 const PRINT_CSS = `
 @media print {
-  @page { size: A4 portrait; margin: 1.5cm 1.8cm 2cm 1.8cm; }
-  html, body { width: 210mm; }
+  @page { size: A4 portrait; margin: 1.2cm 1.5cm 1.5cm 1.5cm; }
+  html, body { width: 210mm; -webkit-print-color-adjust: exact; print-color-adjust: exact; }
   .no-print { display: none !important; }
   .print-doc { display: block !important; }
   body { background: #fff !important; }
+
+  /* Let the table break naturally across pages */
+  .print-doc table { page-break-inside: auto; }
+  .print-doc thead { display: table-header-group; }
+  .print-doc tbody tr { page-break-inside: avoid; page-break-after: auto; }
+
+  /* Keep signature block together on same page */
+  .print-signature { page-break-inside: avoid; }
+
+  /* Keep notes block together */
+  .print-notes { page-break-inside: avoid; }
 }
 `
 
@@ -372,7 +383,7 @@ const EmployeeAccountabilityReport: React.FC = () => {
 
                   {/* Notes */}
                   {assets.some(a => a.notes) && (
-                    <div style={{ marginTop: '8px', padding: '6px 10px', background: '#fffbeb', border: '1px solid #fde68a', borderRadius: '3px', fontSize: '8pt' }}>
+                    <div className="print-notes" style={{ marginTop: '8px', padding: '6px 10px', background: '#fffbeb', border: '1px solid #fde68a', borderRadius: '3px', fontSize: '8pt' }}>
                       <div style={{ fontWeight: 700, marginBottom: '3px' }}>Notes:</div>
                       {assets.filter(a => a.notes).map(a => (
                         <div key={a.id}><span style={{ fontFamily: 'monospace', color: '#1d4ed8' }}>{a.asset_id}</span> — {a.notes}</div>
@@ -381,7 +392,7 @@ const EmployeeAccountabilityReport: React.FC = () => {
                   )}
 
                   {/* Signature */}
-                  <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '32px', marginTop: '24px' }}>
+                  <div className="print-signature" style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '32px', marginTop: '24px' }}>
                     {[
                       { label: 'Received by (Employee)', name: selected.name },
                       { label: 'Issued by (IT Officer)', name: '' },
